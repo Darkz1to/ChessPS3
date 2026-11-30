@@ -1,49 +1,40 @@
-# Builds the PS3 version of HK3DS (PSL1GHT). Produces:
-#   hk3ds_ps3.pkg / .self        standard art
-#   hk3ds_ps3_hd.pkg / .self     HD art (use with the romfs_hd data)
-# The game DATA is not built here (it comes from your own copy of the game, converted on your PC - see PS3_TUTORIAL.md).
-name: Build PS3
-
+# Coloque este arquivo em .github/workflows/build.yml no seu repositório.
+# Ele descompacta o ps3trophy-android.zip (enviado inteiro na raiz do repo),
+# compila o APK e publica em Releases (dá pra baixar o .apk direto pelo celular).
+name: Build APK
 on:
   push:
-  pull_request:
+    branches: [main, master]
   workflow_dispatch:
-
+permissions:
+  contents: write
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Host packages (Cg shader compiler + libs for the PSL1GHT tools)
+      - uses: actions/checkout@v4
+      - name: Descompactar o projeto
         run: |
-          sudo apt-get update
-          sudo apt-get -y install --no-install-recommends make gcc libgmp-dev libssl-dev zlib1g-dev libelf-dev pkg-config nvidia-cg-toolkit
-
-      - name: Download the PS3 toolchain (pre-compiled ps3dev)
-        run: |
-          curl -sL https://github.com/ps3dev/ps3toolchain/releases/download/2026-06-09/ps3dev-92534e60-ubuntu-latest.tar.gz | tar xz -C "$GITHUB_WORKSPACE"
-          echo "PS3DEV=$GITHUB_WORKSPACE/ps3dev"  >> "$GITHUB_ENV"
-          echo "PSL1GHT=$GITHUB_WORKSPACE/ps3dev" >> "$GITHUB_ENV"
-          echo "$GITHUB_WORKSPACE/ps3dev/bin"     >> "$GITHUB_PATH"
-          echo "$GITHUB_WORKSPACE/ps3dev/ppu/bin" >> "$GITHUB_PATH"
-
-      - name: Build (standard art)
-        run: make -f Makefile.ps3 pkg
-
-      - name: Build (HD art)
-        run: make -f Makefile.ps3 HD=1 pkg
-
-      - name: Collect
-        run: |
-          mkdir -p out
-          cp hk3ds_ps3.pkg hk3ds_ps3.self hk3ds_ps3_hd.pkg hk3ds_ps3_hd.self out/
-          cp PS3_TUTORIAL.md out/
-
-      - name: Upload
-        uses: actions/upload-artifact@v4
+          [ -f ps3trophy-android.zip ] && unzip -oq ps3trophy-android.zip
+          S=$(find . -name settings.gradle -not -path './.git/*' | head -1)
+          [ -n "$S" ] || { echo "settings.gradle nao encontrado: envie o ps3trophy-android.zip para a raiz do repositorio"; exit 1; }
+          echo "PROJ=$(dirname "$S")" >> "$GITHUB_ENV"
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17' }
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.11' }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: '8.7' }
+      - name: Compilar
+        run: cd "$PROJ" && gradle assembleDebug --no-daemon
+      - name: Renomear APK
+        run: cp "$PROJ"/app/build/outputs/apk/debug/*.apk PS3Trophy.apk
+      - uses: actions/upload-artifact@v4
         with:
-          name: hk3ds-ps3
-          path: out/*
-          if-no-files-found: error
+          name: PS3Trophy-apk
+          path: PS3Trophy.apk
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: build-${{ github.run_number }}
+          name: PS3 Trophy build ${{ github.run_number }}
+          files: PS3Trophy.apk
