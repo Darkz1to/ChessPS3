@@ -1,7 +1,4 @@
-# Coloque este arquivo em .github/workflows/build.yml no seu repositório.
-# Ele descompacta o ps3trophy-android.zip (enviado inteiro na raiz do repo),
-# compila o APK e publica em Releases (dá pra baixar o .apk direto pelo celular).
-name: Build APK
+name: Build PS3 Astro APK
 on:
   push:
     branches: [main, master]
@@ -13,28 +10,33 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Descompactar o projeto
-        run: |
-          [ -f ps3trophy-android.zip ] && unzip -oq ps3trophy-android.zip
-          S=$(find . -name settings.gradle -not -path './.git/*' | head -1)
-          [ -n "$S" ] || { echo "settings.gradle nao encontrado: envie o ps3trophy-android.zip para a raiz do repositorio"; exit 1; }
-          echo "PROJ=$(dirname "$S")" >> "$GITHUB_ENV"
       - uses: actions/setup-java@v4
-        with: { distribution: temurin, java-version: '17' }
-      - uses: actions/setup-python@v5
-        with: { python-version: '3.11' }
+        with:
+          distribution: temurin
+          java-version: '17'
       - uses: gradle/actions/setup-gradle@v4
-        with: { gradle-version: '8.7' }
+        with:
+          gradle-version: '8.7'
+      - name: Localizar o projeto (aceita o .zip inteiro ou a pasta já extraída)
+        run: |
+          if [ -f settings.gradle ]; then
+            echo "PROJ=." >> "$GITHUB_ENV"
+          else
+            Z=$(ls *.zip | head -n1)
+            mkdir -p _src && unzip -q "$Z" -d _src
+            echo "PROJ=$(dirname "$(find _src -name settings.gradle | head -n1)")" >> "$GITHUB_ENV"
+          fi
       - name: Compilar
-        run: cd "$PROJ" && gradle assembleDebug --no-daemon
+        working-directory: ${{ env.PROJ }}
+        run: gradle assembleDebug --no-daemon
       - name: Renomear APK
-        run: cp "$PROJ"/app/build/outputs/apk/debug/*.apk PS3Trophy.apk
+        run: cp "${{ env.PROJ }}"/app/build/outputs/apk/debug/*.apk PS3-Astro.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: PS3Trophy-apk
-          path: PS3Trophy.apk
+          name: PS3-Astro-apk
+          path: PS3-Astro.apk
       - uses: softprops/action-gh-release@v2
         with:
-          tag_name: build-${{ github.run_number }}
-          name: PS3 Trophy build ${{ github.run_number }}
-          files: PS3Trophy.apk
+          tag_name: v${{ github.run_number }}
+          name: PS3 Astro ${{ github.run_number }}
+          files: PS3-Astro.apk
